@@ -56,20 +56,31 @@ def upload_video(video_path: Path, thumbnail_path: Path, meta: dict) -> dict:
     return {"video_id": video_id, "url": f"https://www.youtube.com/watch?v={video_id}"}
 
 
-def manual_package(video_path: Path, thumbnail_path: Path, meta: dict, dest_dir: Path) -> dict:
-    """Fallback when API isn't configured: a ready-to-upload folder."""
+def manual_package(video_path: Path | None, thumbnail_path: Path | None,
+                   meta: dict, dest_dir: Path) -> dict:
+    """Fallback package: title/description + an honest upload checklist.
+
+    Storyteller exports HTML, not MP4 — the video file comes from the user's
+    own screen recording of ``HTML/index.html`` (unless a legacy project
+    already contains an MP4, which is referenced directly).
+    """
     dest_dir.mkdir(parents=True, exist_ok=True)
     (dest_dir / "description.txt").write_text(
-        f"Title:\n{meta['title']}\n\nDescription:\n{meta['description']}\n\n"
+        f"Title:\n{meta.get('title', '')}\n\nDescription:\n{meta.get('description', '')}\n\n"
         f"Tags:\n{', '.join(meta.get('tags', []))}\n\n"
         f"Category: {meta.get('category', 'Education')}\n"
         f"Audience: Not made for kids\n"
         f"Privacy: {meta.get('privacy', 'unlisted')}\n",
         encoding="utf-8",
     )
+    if video_path and Path(video_path).is_file():
+        video_step = f"2. Upload the MP4 file ({video_path})\n"
+    else:
+        video_step = ("2. Upload your screen recording (record HTML/index.html "
+                      "while it plays — Storyteller exports HTML, not MP4)\n")
     (dest_dir / "upload_checklist.txt").write_text(
         "1. Go to youtube.com/upload\n"
-        "2. Upload the MP4 file\n"
+        + video_step +
         "3. Paste title + description from description.txt\n"
         "4. Upload the thumbnail JPG\n"
         "5. Set visibility (Unlisted recommended for review)\n"

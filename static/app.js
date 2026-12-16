@@ -1,10 +1,11 @@
 /* Storyteller frontend — vanilla JS, no build step, works on low-spec Android. */
 const $ = (id) => document.getElementById(id);
-const STAGES = ["research", "script", "images", "narration", "subtitles", "video", "thumbnail", "metadata"];
+const STAGES = ["research", "script", "images", "narration", "subtitles", "html", "thumbnail", "metadata"];
 const STAGE_LABELS = {
   research: "🔍 Researching", script: "✍️ Writing script", images: "🖼️ Finding pictures",
-  narration: "🎙️ Recording voice", subtitles: "💬 Adding subtitles", video: "🎬 Rendering video",
-  thumbnail: "🖼️ Making thumbnail", metadata: "🏷️ Writing title & tags", done: "✅ Ready to review",
+  narration: "🎙️ Recording voice", subtitles: "💬 Adding subtitles", html: "🌐 Building HTML player",
+  thumbnail: "🖼️ Making thumbnail", metadata: "🏷️ Writing title & tags",
+  done: "✅ HTML export ready — record your screen",
 };
 let currentId = null, pollTimer = null;
 
@@ -35,8 +36,7 @@ function renderStages(current, doneList) {
 
 function showPreview(p) {
   $("previewArea").hidden = false;
-  const v = $("previewVideo");
-  v.src = `/api/projects/${p.id}/file?path=FinalVideo/video.mp4`;
+  $("openPlayer").href = `/api/projects/${p.id}/html/index.html`;
   $("previewThumb").src = `/api/projects/${p.id}/file?path=Thumbnail/thumbnail.jpg`;
   const meta = p.data.metadata || {};
   $("metaTitle").textContent = meta.title || p.topic;
@@ -127,7 +127,7 @@ $("generateBtn").addEventListener("click", async () => {
     $("genError").textContent = "Error: " + e.message;
   } finally {
     $("generateBtn").disabled = false;
-    $("generateBtn").textContent = "✨ Generate Video";
+    $("generateBtn").textContent = "✨ Generate";
   }
 });
 

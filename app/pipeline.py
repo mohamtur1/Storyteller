@@ -6,19 +6,20 @@ import threading
 from pathlib import Path
 
 from . import drive as drive_mod
+from . import html_video as html_mod
 from . import images as images_mod
 from . import metadata as metadata_mod
 from . import research as research_mod
 from . import script as script_mod
 from . import store
+from . import subtitles as subtitles_mod
 from . import thumbnail as thumbnail_mod
 from . import tts as tts_mod
-from . import video as video_mod
 from .config import settings
 
 STAGE_PROGRESS = {
     "research": 10, "script": 25, "images": 45, "narration": 60,
-    "subtitles": 70, "video": 85, "thumbnail": 92, "metadata": 96, "done": 100,
+    "subtitles": 70, "html": 85, "thumbnail": 92, "metadata": 96, "done": 100,
 }
 
 
@@ -92,24 +93,23 @@ def run_pipeline(pid: str) -> None:
             _done(pid, "narration", "audio", auds)
             p = store.get_project(pid)
 
-        # --- Stage E1: Subtitles ---
+        # --- Stage E1: Subtitles (.srt sidecar) ---
         if "subtitles" not in p.stages_done:
             _set(pid, "subtitles")
-            from .video import _probe_duration, _ffmpeg, build_srt
-            ff = _ffmpeg()
-            durs = [_probe_duration(Path(a["path"]), ff) for a in p.data["audio"]]
-            srt = build_srt(p.data["script"]["scenes"], durs, d / "Subtitles" / "captions.srt")
+            durs = [tts_mod.probe_duration(a.get("path", "")) for a in p.data["audio"]]
+            srt = subtitles_mod.build_srt(p.data["script"]["scenes"], durs,
+                                          d / "Subtitles" / "captions.srt")
             _done(pid, "subtitles", "srt", str(srt))
             p = store.get_project(pid)
 
-        # --- Stage E2: Video ---
-        if "video" not in p.stages_done:
-            _set(pid, "video")
-            out = d / "FinalVideo" / "video.mp4"
-            video_mod.assemble(p.data["images"], p.data["audio"],
-                               Path(p.data.get("srt", "")) if p.data.get("srt") else None,
-                               out, W, H)
-            _done(pid, "video", "video", str(out))
+        # --- Stage E2: HTML export (playable page — record your screen manually) ---
+        if "html" not in p.stages_done:
+            _set(pid, "html")
+            captions = [s.get("narration", "") for s in p.data["script"]["scenes"]]
+            index = html_mod.build_export(p.data["images"], p.data["audio"],
+                                          d / "HTML", title=p.topic,
+                                          captions=captions)
+            _done(pid, "html", "html", str(index))
             p = store.get_project(pid)
 
         # --- Stage F: Thumbnail ---
