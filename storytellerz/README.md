@@ -49,6 +49,14 @@ python -m storytellerz
   `credentials.json` / `token.json` with the main app if you already set it up.
 - **Drive archive** (Colab): `MyDrive/StorytellerZ/Projects/`.
 
+## Run it in Colab
+
+Open **`notebooks/StorytellerZ_Colab.ipynb`** in Google Colab and run all cells — it
+mounts your Drive (projects archive to `MyDrive/StorytellerZ/Projects/`), installs the
+repo, verifies narration and images, and gives you a public phone-friendly link. Same
+flow as the original app: type a topic, open the HTML export, press Start, record your
+screen.
+
 ## The HTML export
 
 Each finished project contains:

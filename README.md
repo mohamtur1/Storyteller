@@ -33,7 +33,7 @@ python run.py
 
 ### Option B — Google Colab (free, no install)
 
-1. Open `notebooks/Storyteller_Colab.ipynb` in Google Colab
+1. Open `notebooks/Storyteller_Colab.ipynb` — or `notebooks/StorytellerZ_Colab.ipynb` for the StorytellerZ app — in Google Colab
 2. Run all cells — it installs everything and gives you a public link
 3. Open that link on your phone's Chrome
 
@@ -82,8 +82,10 @@ Storyteller/
 │   ├── index.html       # Mobile-first UI
 │   ├── style.css
 │   └── app.js
+├── storytellerz/        # StorytellerZ — standalone renderer-free app (own README)
 ├── notebooks/
-│   └── Storyteller_Colab.ipynb
+│   ├── Storyteller_Colab.ipynb      # Colab launcher for Storyteller
+│   └── StorytellerZ_Colab.ipynb     # Colab launcher for StorytellerZ
 ├── projects/            # Local output (gitignored)
 ├── requirements.txt
 ├── Dockerfile

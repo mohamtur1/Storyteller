@@ -97,6 +97,34 @@ def test_no_renderer_code_or_claims():
     assert "html" in store.STAGES and "video" not in store.STAGES
 
 
+def test_colab_notebook_launches_storytellerz():
+    """The Colab launcher must exist and wire up StorytellerZ, not the old app."""
+    nb_path = REPO / "notebooks" / "StorytellerZ_Colab.ipynb"
+    assert nb_path.is_file(), "StorytellerZ Colab notebook missing"
+    raw = nb_path.read_text(encoding="utf-8")
+    nb = json.loads(raw)
+    assert nb["nbformat"] == 4 and len(nb["cells"]) == 9
+
+    low = raw.lower()
+    for banned in RENDERER_TOKENS + ["app.main:app", "-m app."]:
+        assert banned not in low, f"notebook contains {banned!r}"
+    for required in ("storytellerz.main:app", "python -m storytellerz.youtube_auth",
+                     "from storytellerz.config", "from storytellerz.tts",
+                     "from storytellerz.images"):
+        assert required in low, f"notebook missing {required!r}"
+
+    # bare 'Storyteller' allowed only where it is the GitHub repo name/path
+    stripped = raw.replace("mohamtur1/Storyteller", "").replace("/content/Storyteller", "")
+    assert not re.search(r"Storyteller(?!Z)", stripped), "unbranded leftover in notebook"
+
+    # projects archive under the StorytellerZ Drive folder
+    assert "MyDrive/StorytellerZ/Projects" in raw
+    for c in nb["cells"]:
+        assert c["source"]
+        if c["cell_type"] == "code":
+            assert c["outputs"] == [] and c["execution_count"] is None
+
+
 # --------------------------------------------------------------------------
 # 2. HTML export builder
 # --------------------------------------------------------------------------
