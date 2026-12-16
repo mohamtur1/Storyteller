@@ -76,30 +76,36 @@ def publish(pid: str, req: PublishRequest):
     p = store.get_project(pid)
     if not p:
         raise HTTPException(404, "Project not found")
-    if p.status != "awaiting_approval":
-        raise HTTPException(400, "Video must be finished and approved before publishing")
-    video = Path(p.data.get("video", ""))
-    thumb = Path(p.data.get("thumbnail", ""))
-    meta = p.data.get("metadata", {})
-    if not video.exists():
-        raise HTTPException(400, "Video file missing")
-    meta = {**meta, "privacy": req.privacy}
-    if yt_mod.is_configured():
+    if p.status not in ("awaiting_approval", "done"):
+        raise HTTPException(400, "Project must be finished and approved before publishing")
+    index = Path(p.data["html"]) if p.data.get("html") else None
+    if index is None or not index.is_file():
+        raise HTTPException(400, "HTML export missing — retry the project first")
+    video = Path(p.data["video"]) if p.data.get("video") else None
+    has_video = bool(video and video.is_file())
+    thumb = Path(p.data["thumbnail"]) if p.data.get("thumbnail") else None
+    meta = {**p.data.get("metadata", {}), "privacy": req.privacy}
+
+    # Legacy projects that already contain an MP4 can still auto-upload.
+    if has_video and yt_mod.is_configured():
         try:
             res = yt_mod.upload_video(video, thumb, meta)
             store.update(pid, status="done", youtube_url=res["url"])
             return {"published": True, **res}
         except Exception as e:
             raise HTTPException(500, f"YouTube upload failed: {e}. Use manual upload instead.")
-    # Manual package fallback
+
+    # This app exports HTML, not MP4 — the user records the screen for the video file.
     res = yt_mod.manual_package(video, thumb, meta, p.dir / "Metadata" / "manual_upload")
     return {"published": False, "manual": True, **res,
-            "message": "YouTube API not configured — manual upload package ready."}
+            "message": ("No MP4 is rendered by design: open HTML/index.html, press Start "
+                        "while your screen recorder runs, then upload the recording. "
+                        "Manual-upload package ready in Metadata/manual_upload.")}
 
 
 @app.get("/api/projects/{pid}/file")
 def serve_file(pid: str, path: str):
-    """Serve project files (video preview, thumbnail, srt, txt)."""
+    """Serve project files (thumbnail, srt, txt, …)."""
     p = store.get_project(pid)
     if not p:
         raise HTTPException(404, "Project not found")
@@ -107,6 +113,27 @@ def serve_file(pid: str, path: str):
     if not str(target).startswith(str(p.dir.resolve())):
         raise HTTPException(403, "Forbidden")
     if not target.exists() or target.is_dir():
+        raise HTTPException(404, "File not found")
+    return FileResponse(target)
+
+
+@app.get("/api/projects/{pid}/html/{asset:path}")
+def serve_html_asset(pid: str, asset: str = ""):
+    """Serve the HTML export folder so the player's relative paths resolve.
+
+    Lets you preview the export in the browser; the same folder also works
+    offline straight from ``file://``.
+    """
+    p = store.get_project(pid)
+    if not p:
+        raise HTTPException(404, "Project not found")
+    root = (p.dir / "HTML").resolve()
+    target = (root / (asset or "index.html")).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        raise HTTPException(403, "Forbidden")
+    if not target.is_file():
         raise HTTPException(404, "File not found")
     return FileResponse(target)
 

@@ -13,7 +13,7 @@ from .config import settings
 
 STAGES = [
     "research", "script", "images", "narration",
-    "subtitles", "video", "thumbnail", "metadata", "done",
+    "subtitles", "html", "thumbnail", "metadata", "done",
 ]
 
 _lock = threading.Lock()
@@ -81,7 +81,7 @@ def create_project(topic: str, description: str = "", duration_sec: int = 60,
     p = Project(id=pid, topic=topic, description=description, duration_sec=duration_sec,
                 format=fmt, voice=voice, language=language)
     p.dir.mkdir(parents=True, exist_ok=True)
-    for sub in ["Research", "Script", "Images", "Audio", "Subtitles", "Thumbnail", "FinalVideo", "Metadata"]:
+    for sub in ["Research", "Script", "Images", "Audio", "Subtitles", "Thumbnail", "HTML", "Metadata"]:
         (p.dir / sub).mkdir(parents=True, exist_ok=True)
     p.save()
     return p

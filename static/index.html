@@ -17,7 +17,7 @@
   <!-- CREATE -->
   <section class="card">
     <h1>Turn a topic into a video</h1>
-    <p class="sub">Type one idea. We research, write, narrate, and render it — you just approve and publish.</p>
+    <p class="sub">Type one idea. We research, write, narrate, and build a playable HTML export — you record the screen and publish.</p>
 
     <label class="lbl" for="topic">Video topic *</label>
     <input id="topic" class="input" type="text" placeholder="e.g. Why is the sky blue?" autocomplete="off">
@@ -71,7 +71,7 @@
       </div>
     </div>
 
-    <button id="generateBtn" class="btn primary big">✨ Generate Video</button>
+    <button id="generateBtn" class="btn primary big">✨ Generate</button>
     <p id="genError" class="error" hidden></p>
   </section>
 
@@ -85,8 +85,13 @@
     <ol class="stages" id="stageList"></ol>
 
     <div id="previewArea" hidden>
-      <h3>Preview</h3>
-      <video id="previewVideo" controls playsinline class="preview-video"></video>
+      <h3>Ready to record</h3>
+      <div class="export-box">
+        <p>✅ <strong>HTML export ready.</strong> Open the player, press <strong>Start</strong>, and record your screen — that’s how the video file is made. No MP4 is rendered by this app.</p>
+        <div class="links">
+          <a id="openPlayer" href="#" target="_blank" rel="noopener">▶ Open HTML player</a>
+        </div>
+      </div>
       <img id="previewThumb" class="preview-thumb" alt="Thumbnail preview">
       <div class="meta-box">
         <div><strong>Title:</strong> <span id="metaTitle"></span></div>

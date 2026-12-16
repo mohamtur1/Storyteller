@@ -3,7 +3,7 @@
 Turn a **topic** into a finished, publishable YouTube video — from your Android phone.
 
 ```
-Topic → Research → Script → Images → Narration → Subtitles → Video → Thumbnail → Metadata → Preview → YouTube
+Topic → Research → Script → Images → Narration → Subtitles → HTML export → Thumbnail → Metadata → Preview → Record → YouTube
 ```
 
 ## How it works (the 2-year-old version)
@@ -15,7 +15,7 @@ Imagine you want to make a little movie about "Why is the sky blue?"
 3. **It writes a story** — like a teacher explaining it in simple words, scene by scene.
 4. **It finds pictures** — one picture for each part of the story.
 5. **A robot voice reads the story aloud** — you don't need to record anything.
-6. **It puts it all together** — pictures + voice + words at the bottom = a real video!
+6. **It puts it all together** — pictures + voice + words at the bottom, as a **playable HTML page** (1920×1080). Press Start and record your screen — that's your video file.
 7. **It makes a cover picture** (thumbnail) so people click on it.
 8. **You watch it, you like it, you press "Publish"** — and it goes to YouTube.
 
@@ -51,7 +51,8 @@ docker compose up
 - **16:9 landscape or 9:16 vertical (Shorts/Reels)**
 - **60s / 2min / 5min / 10min** durations
 - **Multi-voice narration** (Piper / Edge TTS / gTTS fallbacks)
-- **Auto subtitles (.srt + burned-in)**
+- **Playable HTML export** — `HTML/index.html` plays scenes, captions and narration in sequence at 1920×1080; press Start, record your screen, done
+- **Auto subtitles (.srt sidecar for YouTube)**
 - **1280×720 thumbnail generator**
 - **YouTube metadata (title, description, tags, hashtags)**
 - **YouTube Data API v3 upload** (OAuth 2.0) — or manual-upload package if no credentials
@@ -70,8 +71,9 @@ Storyteller/
 │   ├── research.py      # Stage A — Wikipedia + DuckDuckGo
 │   ├── script.py        # Stage B — script + scene breakdown
 │   ├── images.py        # Stage C — Openverse/Wikimedia + PIL fallback
-│   ├── tts.py           # Stage D — Piper/Edge/gTTS
-│   ├── video.py         # Stage E — FFmpeg assembly + subtitles
+│   ├── tts.py           # Stage D — Piper/Edge/gTTS + duration probing
+│   ├── subtitles.py     # Stage E1 — .srt sidecar (pure Python)
+│   ├── html_video.py    # Stage E2 — playable HTML export (no rendering)
 │   ├── thumbnail.py     # Stage F — 1280×720 thumbnail
 │   ├── metadata.py      # Stage G — title/desc/tags
 │   ├── youtube.py       # Stage H — YouTube Data API upload
@@ -110,7 +112,7 @@ Copy `.env.example` to `.env` and fill in what you have. **Everything works with
 4. Put it in the project root, run `python -m app.youtube_auth` once to log in
 5. Done — the app will offer "Publish to YouTube" after you approve the preview
 
-No credentials? No problem — the app always produces a **manual-upload package** (MP4 + thumbnail + description.txt) you can upload from your phone in 2 minutes.
+No credentials? No problem — the app always produces a **manual-upload package** (description.txt + upload checklist + thumbnail). Record the HTML export for the video file, then upload it from your phone in 2 minutes.
 
 ## Google Drive setup
 
@@ -127,6 +129,9 @@ No credentials? No problem — the app always produces a **manual-upload package
 ## Testing
 
 ```bash
+# Unit + pipeline checks (HTML export, resume-safety, no-rendering guarantees)
+pytest tests/ -q
+
 # Health check
 curl http://localhost:8000/api/health
 

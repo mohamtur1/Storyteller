@@ -5,6 +5,7 @@ __pycache__/
 credentials.json
 token.json
 projects/
+projects_storytellerz/
 *.mp4
 *.mp3
 *.srt

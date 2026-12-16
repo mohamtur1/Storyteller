@@ -77,7 +77,12 @@ textarea.input { resize: vertical; }
 .stages li.done { color: var(--ok); }
 .stages li .st { font-size: .75rem; }
 
-.preview-video { width: 100%; border-radius: 10px; background: #000; max-height: 60vh; }
+.export-box {
+  background: #0b1220; border: 1px solid var(--card2);
+  border-radius: 12px; padding: 14px; margin-bottom: 12px;
+}
+.export-box p { font-size: .9rem; line-height: 1.55; margin-bottom: 10px; }
+.export-box .links { margin-top: 0; }
 .preview-thumb { width: 100%; border-radius: 10px; margin-top: 10px; }
 .meta-box {
   background: #0b1220; border-radius: 10px; padding: 12px;

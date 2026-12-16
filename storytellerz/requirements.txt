@@ -1,0 +1,16 @@
+# StorytellerZ — core (works with zero API keys)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pillow>=10.0
+requests>=2.31
+python-dotenv>=1.0
+pydantic>=2.0
+edge-tts>=6.1.12
+
+# Optional — YouTube upload
+google-api-python-client>=2.0
+google-auth-oauthlib>=1.0
+google-auth-httplib2>=0.1
+
+# Optional — better TTS
+gTTS>=2.5
