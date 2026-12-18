@@ -167,6 +167,98 @@ def test_srt_sidecar(tmp_path):
 
 
 # --------------------------------------------------------------------------
+# 2b. read-aloud (Web Speech API) + narration timeouts
+# --------------------------------------------------------------------------
+def test_player_reads_captions_out_loud(tmp_path):
+    imgs, auds = [], []
+    for i in range(2):
+        img = tmp_path / f"scene_{i + 1:02d}.jpg"
+        img.write_bytes(b"\xff\xd8\xff\xd9")
+        imgs.append({"path": str(img)})
+        aud = write_wav(tmp_path / f"aud_{i + 1:02d}.mp3", seconds=1.5 + i)
+        auds.append({"path": str(aud), "text": f"Line {i + 1}",
+                     "duration_sec": 1.5 + i, "engine": "test"})
+
+    out = tmp_path / "HTML"
+    index = html_video.build_export(imgs, auds, out,
+                                    captions=["One", "Two"], lang="fr")
+    page = index.read_text(encoding="utf-8")
+    for token in ("window.speechSynthesis", "SpeechSynthesisUtterance", "speakScene",
+                  "speechSynthesis.cancel", "speechSynthesis.pause", "speechSynthesis.resume",
+                  "readAloud()"):
+        assert token in page, f"player missing {token!r}"
+    assert '<html lang="fr">' in page
+    assert "u.lang = document.documentElement.lang" in page
+    assert any(r.startswith("narration") for r in SRC_RE.findall(page))
+
+
+def test_silent_narration_becomes_read_aloud(tmp_path):
+    """Engine 'silent' takes must not ship silence — the page reads them aloud."""
+    imgs, auds = [], []
+    for i in range(2):
+        img = tmp_path / f"scene_{i + 1:02d}.jpg"
+        img.write_bytes(b"\xff\xd8\xff\xd9")
+        imgs.append({"path": str(img)})
+        aud = write_wav(tmp_path / f"aud_{i + 1:02d}.mp3", seconds=1.5 + i)
+        auds.append({"path": str(aud), "text": f"Line {i + 1}",
+                     "duration_sec": 1.5 + i, "engine": "silent"})
+
+    out = tmp_path / "HTML"
+    index = html_video.build_export(imgs, auds, out, captions=["One", "Two"])
+    page = index.read_text(encoding="utf-8")
+
+    refs = SRC_RE.findall(page)
+    assert len(refs) == 2 and all(r.startswith("scene_") for r in refs), refs
+    assert 'src="narration' not in page
+    assert not list(out.glob("narration*"))
+    assert page.count("<audio") == 2
+    durations = json.loads(re.search(r"const DURATIONS = (\[[^\]]*\])", page).group(1))
+    assert len(durations) == 2 and all(d > 0 for d in durations)
+
+
+def test_ui_stage_label_says_read_aloud():
+    js = (PKG_DIR / "static" / "app.js").read_text(encoding="utf-8")
+    assert "Reading out loud" in js
+    assert "Recording voice" not in js
+
+
+def test_edge_tts_has_hard_timeout(monkeypatch, tmp_path):
+    import asyncio
+    import inspect
+    import time
+    import types
+
+    fake = types.ModuleType("edge_tts")
+
+    class HangingComm:
+        def __init__(self, text, voice):
+            pass
+
+        async def save(self, path):
+            await asyncio.sleep(30)
+
+    fake.Communicate = HangingComm
+    monkeypatch.setitem(sys.modules, "edge_tts", fake)
+    monkeypatch.setattr(tts, "EDGE_TIMEOUT", 0.3)
+
+    t0 = time.monotonic()
+    ok = asyncio.run(tts._edge("hi", "en-US-AriaNeural", tmp_path / "x.mp3"))
+    assert ok is False
+    assert time.monotonic() - t0 < 5, "edge fallback must not hang"
+
+    class QuickComm:
+        def __init__(self, text, voice):
+            pass
+
+        async def save(self, path):
+            Path(path).write_bytes(b"0" * 2000)
+
+    fake.Communicate = QuickComm
+    assert asyncio.run(tts._edge("hi", "en-US-AriaNeural", tmp_path / "y.mp3")) is True
+    assert "timeout=GTTS_TIMEOUT" in inspect.getsource(tts._gtts)
+
+
+# --------------------------------------------------------------------------
 # 3. end-to-end pipeline (network stages stubbed, shell-outs forbidden)
 # --------------------------------------------------------------------------
 @pytest.fixture()

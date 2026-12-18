@@ -5,22 +5,26 @@ per-scene narration audio) beside it, using only relative URLs so the page
 works when opened directly from ``file://`` — no web server, no localhost.
 
 The page shows one scene + caption at a time on a 1920×1080 stage, driven by
-the project's own narration audio. A clear Start button provides the user
-gesture browsers require before audio can play (and lets you start screen
-recording first); Pause and Replay controls are included. This module only
-writes files — it never launches a browser, records, or renders video.
+the project's own narration audio. When narration audio is missing (or was
+generated as silence), the browser **reads the caption out loud** with the
+Web Speech API (`speechSynthesis`) so the story is always spoken. A clear
+Start button provides the user gesture browsers require before audio can play
+(and lets you start screen recording first); Pause and Replay controls are
+included. This module only writes files — it never launches a browser,
+records, or renders video.
 """
 from __future__ import annotations
 
 import html
 import json
+import re
 import shutil
 from pathlib import Path
 
 from . import tts as tts_mod
 
 HTML_TEMPLATE = """<!doctype html>
-<html lang="en">
+<html lang="__LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -138,6 +142,25 @@ function stopAllAudio() {
     try { a.pause(); a.currentTime = 0; } catch (e) { /* not loaded yet */ }
   });
 }
+let speechToken = 0;
+function stopSpeech() {
+  speechToken++;
+  try { window.speechSynthesis.cancel(); } catch (e) { /* not supported */ }
+}
+function speakScene(text, i) {
+  const synth = window.speechSynthesis;
+  if (!synth || !text) { schedule(DURATIONS[i] * 1000); return; }
+  const token = speechToken;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = document.documentElement.lang || "en";
+  u.onend = function () { if (playing && idx === i && token === speechToken) advance(); };
+  u.onerror = function () {
+    if (playing && idx === i && token === speechToken) schedule(DURATIONS[i] * 1000);
+  };
+  try { synth.speak(u); } catch (e) { schedule(DURATIONS[i] * 1000); return; }
+  // Safety net: advance even if the utterance events never fire.
+  schedule((Math.max(DURATIONS[i], 6) * 2 + 4) * 1000);
+}
 function poke() {
   if (idx < 0) return;
   controls.classList.remove("hidden");
@@ -148,11 +171,18 @@ function poke() {
 function startScene(i) {
   clearTimer();
   stopAllAudio();
+  stopSpeech();
   idx = i;
   show(i);
   const a = audios[i];
   let scheduled = false;
   const fallback = function (ms) { if (!scheduled) { scheduled = true; schedule(ms); } };
+  const readAloud = function () {
+    if (scheduled) return;
+    scheduled = true;
+    const cap = scenes[i] ? scenes[i].querySelector(".caption") : null;
+    speakScene(cap ? (cap.textContent || "").trim() : "", i);
+  };
   if (a && a.getAttribute("src") && !a.error) {
     a.onended = function () { if (playing && idx === i) advance(); };
     try { a.currentTime = 0; } catch (e) { /* ignore */ }
@@ -162,12 +192,12 @@ function startScene(i) {
       p.then(function () {
         const d = (isFinite(a.duration) && a.duration > 0) ? a.duration : DURATIONS[i];
         fallback((d + 4) * 1000);
-      }).catch(function () { fallback(DURATIONS[i] * 1000); });
+      }).catch(readAloud);
     } else {
       fallback(DURATIONS[i] * 1000);
     }
   } else {
-    fallback(DURATIONS[i] * 1000);
+    readAloud();
   }
 }
 
@@ -182,6 +212,7 @@ function finish() {
   finished = true;
   clearTimer();
   stopAllAudio();
+  stopSpeech();
   startBtn.textContent = "\\u21bb Replay";
   overlayHint.textContent = "Finished \\u2014 press Replay to watch again, or reset your screen recording and start over.";
   overlay.classList.remove("hidden");
@@ -207,6 +238,7 @@ pauseBtn.addEventListener("click", function () {
     playing = false;
     const a = audios[idx];
     if (a) { try { a.pause(); } catch (e) { /* ignore */ } }
+    try { window.speechSynthesis.pause(); } catch (e) { /* not supported */ }
     remaining = Math.max(0, deadline - Date.now());
     clearTimer();
     pauseBtn.textContent = "\\u25b6 Resume";
@@ -215,6 +247,7 @@ pauseBtn.addEventListener("click", function () {
     pauseBtn.textContent = "\\u23f8 Pause";
     const a = audios[idx];
     if (a && a.getAttribute("src") && !a.error) { try { a.play(); } catch (e) { /* ignore */ } }
+    try { window.speechSynthesis.resume(); } catch (e) { /* not supported */ }
     schedule(remaining);
   }
   poke();
@@ -231,12 +264,17 @@ show(0);
 
 
 def build_export(images: list, audios: list, out_dir: Path, title: str = "",
-                 captions: list[str] | None = None) -> Path:
+                 captions: list[str] | None = None, lang: str = "en") -> Path:
     """Write the playable HTML export with every referenced asset beside it.
 
     ``images``  — one entry per scene (dict with ``path``, or a path).
-    ``audios``  — one entry per scene (dict with ``path``/``text``/``duration_sec``).
+    ``audios``  — one entry per scene (dict with ``path``/``text``/``duration_sec``
+                  /``engine``). Scenes whose engine is ``"silent"`` get **no**
+                  audio file — the page reads those captions out loud in the
+                  browser (Web Speech API) instead.
     ``captions`` — optional per-scene caption text (falls back to the audio text).
+    ``lang``    — BCP-47-ish language code; sets ``<html lang>`` and the
+                  read-aloud voice preference.
 
     Returns the path of the written ``index.html``. All references are
     relative filenames so the page works straight from ``file://``.
@@ -279,16 +317,20 @@ def build_export(images: list, audios: list, out_dir: Path, title: str = "",
             f'  <div class="scene"><img src="{img_name}" alt="">{caption_html}</div>'
         )
 
-        # --- Narration audio ---
+        # --- Narration audio (silent takes are skipped: the browser reads
+        # those scenes out loud instead of playing silence) ---
         aud = audios[i] if isinstance(audios[i], dict) else {}
         aud_path = Path(aud.get("path", "")).expanduser() if aud.get("path") else None
         audio_name = None
         duration = 0.0
-        if aud_path and aud_path.is_file() and aud_path.stat().st_size > 0:
+        has_file = bool(aud_path and aud_path.is_file() and aud_path.stat().st_size > 0)
+        silent = str(aud.get("engine", "")).lower() == "silent"
+        if has_file:
+            duration = tts_mod.probe_duration(aud_path)
+        if has_file and not silent:
             aud_suffix = aud_path.suffix.lower() or ".mp3"
             audio_name = f"narration{aud_suffix}" if total == 1 else f"narration_{i}{aud_suffix}"
             shutil.copy2(aud_path, out_dir / audio_name)
-            duration = tts_mod.probe_duration(aud_path)
         if duration <= 0:
             try:
                 duration = float(aud.get("duration_sec") or 0)
@@ -306,9 +348,11 @@ def build_export(images: list, audios: list, out_dir: Path, title: str = "",
             # Keep index alignment with scenes even when audio is unavailable.
             audio_fragments.append('<audio class="narration" preload="auto"></audio>')
 
+    safe_lang = re.sub(r"[^A-Za-z0-9-]", "", str(lang)) or "en"
     content = (
         HTML_TEMPLATE
         .replace("__TITLE__", html.escape(title or "StorytellerZ"))
+        .replace("__LANG__", safe_lang)
         .replace("__SCENES__", "\n".join(scene_fragments))
         .replace("__AUDIO__", "\n".join(audio_fragments))
         .replace("__DURATIONS__", json.dumps(durations))

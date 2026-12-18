@@ -1,5 +1,9 @@
 """Stage D — Narration. Edge-TTS (free) → gTTS → Piper (if installed) → silent audio.
 
+Network engines are hard-timed-out so this stage can never hang: on timeout or
+failure the scene falls back to silence, and the HTML export then *reads the
+script out loud* in the browser (Web Speech API) instead.
+
 Also hosts ``probe_duration`` — a pure-Python audio duration reader used by the
 subtitles and HTML-export stages. No FFmpeg anywhere in this module.
 """
@@ -15,6 +19,11 @@ from .config import settings
 # Piper voices: place .onnx files in voices/ and set PIPER_VOICES="path1,path2"
 import os
 PIPER_VOICES = [v.strip() for v in os.getenv("PIPER_VOICES", "").split(",") if v.strip()]
+
+# Hard caps for the network engines — a blocked endpoint must fail over
+# (or go silent) instead of stalling the pipeline forever.
+EDGE_TIMEOUT = float(os.getenv("TTS_EDGE_TIMEOUT", "15"))
+GTTS_TIMEOUT = float(os.getenv("TTS_GTTS_TIMEOUT", "20"))
 
 
 def _silent_audio(dest: Path, seconds: float) -> Path:
@@ -34,7 +43,8 @@ def _silent_audio(dest: Path, seconds: float) -> Path:
 async def _edge(text: str, voice: str, dest: Path) -> bool:
     try:
         import edge_tts
-        await edge_tts.Communicate(text, voice).save(str(dest))
+        await asyncio.wait_for(edge_tts.Communicate(text, voice).save(str(dest)),
+                               timeout=EDGE_TIMEOUT)
         return dest.exists() and dest.stat().st_size > 1000
     except Exception:
         return False
@@ -43,7 +53,7 @@ async def _edge(text: str, voice: str, dest: Path) -> bool:
 def _gtts(text: str, lang: str, dest: Path) -> bool:
     try:
         from gtts import gTTS
-        gTTS(text=text, lang=lang).save(str(dest))
+        gTTS(text=text, lang=lang, timeout=GTTS_TIMEOUT).save(str(dest))
         return dest.exists() and dest.stat().st_size > 500
     except Exception:
         return False

@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const STAGES = ["research", "script", "images", "narration", "subtitles", "html", "thumbnail", "metadata"];
 const STAGE_LABELS = {
   research: "🔍 Researching", script: "✍️ Writing script", images: "🖼️ Finding pictures",
-  narration: "🎙️ Recording voice", subtitles: "💬 Adding subtitles", html: "🌐 Building HTML player",
+  narration: "📖 Reading out loud", subtitles: "💬 Adding subtitles", html: "🌐 Building HTML player",
   thumbnail: "🖼️ Making thumbnail", metadata: "🏷️ Writing title & tags",
   done: "✅ HTML export ready — record your screen",
 };
