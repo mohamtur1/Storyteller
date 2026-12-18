@@ -108,7 +108,7 @@ def run_pipeline(pid: str) -> None:
             captions = [s.get("narration", "") for s in p.data["script"]["scenes"]]
             index = html_mod.build_export(p.data["images"], p.data["audio"],
                                           d / "HTML", title=p.topic,
-                                          captions=captions)
+                                          captions=captions, lang=p.language)
             _done(pid, "html", "html", str(index))
             p = store.get_project(pid)
 
